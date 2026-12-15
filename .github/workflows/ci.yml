@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    # Arch: the turbojpeg crate needs libjpeg-turbo >= 3.0, which Ubuntu/Debian don't ship.
+    container: archlinux:base-devel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default features
+            flags: ""
+          - name: no default features
+            flags: --no-default-features
+    steps:
+      - name: Install toolchain and libraries
+        run: pacman -Syu --noconfirm --needed git rust dav1d libjpeg-turbo pkgconf
+
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Clippy
+        run: cargo clippy --release --locked ${{ matrix.flags }} -- -D warnings
+
+      - name: Build
+        run: cargo build --release --locked ${{ matrix.flags }}
+
+      - name: Test
+        run: cargo test --release --locked ${{ matrix.flags }}
