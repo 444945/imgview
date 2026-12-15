@@ -1,0 +1,62 @@
+# imgview
+
+fast, keyboard-friendly image viewer for Linux (Wayland and X11).
+
+PNG/APNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG, TIFF, BMP, ICO,
+TGA, PNM, QOI, DDS, OpenEXR, Radiance HDR. Embedded ICC colour profiles are
+converted to sRGB. Very large JPEGs are decoded at 1/2-1/8 scale when that
+still covers your screen, and at full resolution once you zoom in past it.
+
+## Build
+
+    cargo build --release      # needs dav1d and libjpeg-turbo (pacman -S dav1d libjpeg-turbo)
+
+Optional features (both on by default):
+
+    cargo build --release --no-default-features                       # neither
+    cargo build --release --no-default-features --features svg
+    cargo build --release --no-default-features --features turbojpeg 
+
+- `svg`: SVG/SVGZ via resvg.
+- `turbojpeg`: JPEG via the system libjpeg-turbo (faster, reduced-scale
+  decoding). Without it JPEGs use the pure-Rust zune-jpeg.
+
+The build also writes `target/release/imgview.desktop`, listing exactly the
+image types that build can open.
+
+## Install (optional)
+
+    install -Dm755 target/release/imgview ~/.local/bin/imgview
+    install -Dm644 target/release/imgview.desktop ~/.local/share/applications/imgview.desktop
+    xdg-mime default imgview.desktop image/png image/jpeg image/gif image/webp image/avif image/jxl
+
+The `.desktop` file runs `imgview` from `PATH`. Skip the `xdg-mime` line to
+install it without making it the default viewer.
+
+## Usage
+
+    imgview photo.jpg                   # opens it, browse the rest of its folder
+    imgview ~/Pictures                  # browse a folder
+    imgview a.png b.gif                 # just these files
+    imgview --slideshow=5 ~/Pictures    # start a slideshow, 5 s per image
+
+| Key / mouse                      | Action                  |
+|----------------------------------|-------------------------|
+| ← → / Space Backspace / PgUp PgDn | previous / next        |
+| Home / End                       | first / last            |
+| scroll, `+` `-`                  | zoom (at cursor)        |
+| drag                             | pan                     |
+| `0` / `1`                        | fit / actual size       |
+| `r` / `R`                        | rotate right / left     |
+| `m` / `M`                        | mirror / flip vertically |
+| `s`                              | slideshow (crossfades)  |
+| `[` / `]`                        | slideshow slower / faster |
+| `f`, F11                         | fullscreen              |
+| `p`                              | pause animation         |
+| `i`                              | toggle info bar         |
+| `q`, Esc                         | quit                    |
+
+The window opens at the image's size, capped to the monitor, and follows each
+image as you browse (not during slideshows, or when maximized/fullscreen).
+Tiling compositors override window sizes; add a float rule for app id
+`imgview` if you want this there.
