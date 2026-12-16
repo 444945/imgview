@@ -1,5 +1,6 @@
 mod decode;
 mod render;
+mod theme;
 mod ui;
 
 use std::{
@@ -48,6 +49,8 @@ enum Event {
     /// Directory scan finished (runs in the background so startup never waits on it).
     Listed(Vec<PathBuf>),
     Font(Option<fontdue::Font>),
+    /// SIGUSR1: re-read theme.toml.
+    ReloadTheme,
 }
 
 /// (request id, file, screen size to decode for; None = full resolution)
@@ -271,6 +274,33 @@ impl App {
         }
     }
 
+    /// Applies a changed theme.toml. Transparent pixels were blended over the
+    /// old background when decoded, so a new background means decoding again.
+    fn reload_theme(&mut self) {
+        let (old, new) = (theme::current(), theme::load());
+        if new == old {
+            return;
+        }
+        theme::set(new);
+        if new.background != old.background {
+            // Prefetched with the old background: drop it, in flight or done.
+            self.cached = None;
+            self.prefetch = None;
+            if self.loading {
+                self.load_current();
+            } else if let (Some(p), Some(path)) = (&self.pic, self.files.get(self.idx)) {
+                // Swapped in like a full-resolution upgrade: view and rotation stay.
+                let screen = if p.reduced() && self.upgrading.is_none() { self.screen() } else { None };
+                let path = path.clone();
+                let g = self.next_gen();
+                self.loader.request((g, path, screen));
+                self.upgrading = Some(g);
+                self.prefetch_next();
+            }
+        }
+        self.refresh();
+    }
+
     /// Rotate (`rot` clockwise quarter turns) after mirroring (`flip`).
     fn transform(&mut self, rot: u8, flip: bool) {
         let Some(p) = &mut self.pic else { return };
@@ -435,7 +465,7 @@ impl App {
                     self.renderer.draw(&mut buf, bw, frame, (p.pw, p.ph), &self.view, d, fast)
                 }
                 _ => {
-                    buf[..area].fill(decode::BG);
+                    buf[..area].fill(theme::background());
                     false
                 }
             };
@@ -456,7 +486,7 @@ impl App {
             match &mut self.text {
                 Some(text) => text.draw_footer(&mut buf, bw, bh, fh, g.window.scale_factor(), &count, &meta),
                 // Font still loading: reserve the bar so the layout doesn't jump.
-                None => buf[area..].fill(ui::BAR_BG),
+                None => buf[area..].fill(theme::current().bar_background),
             }
         }
         let _ = buf.present();
@@ -561,6 +591,7 @@ impl ApplicationHandler<Event> for App {
                 self.footer = false;
                 self.refresh();
             }
+            Event::ReloadTheme => self.reload_theme(),
         }
     }
 
@@ -819,6 +850,8 @@ fn list_dir(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn main() {
+    #[cfg(unix)]
+    theme::block_sigusr1();
     let mut slideshow = None;
     let mut args: Vec<PathBuf> = Vec::new();
     for a in std::env::args_os().skip(1) {
@@ -843,8 +876,14 @@ fn main() {
         eprintln!("imgview: {}: no such file or directory", missing.display());
         std::process::exit(1);
     }
+    theme::set(theme::load());
     let event_loop = EventLoop::<Event>::with_user_event().build().expect("event loop");
     let proxy = event_loop.create_proxy();
+    #[cfg(unix)]
+    {
+        let proxy = proxy.clone();
+        theme::on_sigusr1(move || proxy.send_event(Event::ReloadTheme).is_ok());
+    }
 
     // One file: show it right away and scan its folder in the background.
     // A folder: scan in the background, then show the first image.

@@ -1096,6 +1096,7 @@ dependencies = [
  "image",
  "jxl-oxide",
  "kamadak-exif",
+ "libc",
  "moxcms",
  "rayon",
  "resvg",

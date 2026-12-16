@@ -22,7 +22,8 @@ use rayon::prelude::*;
 #[cfg(feature = "svg")]
 use resvg::{tiny_skia, usvg};
 
-pub const BG: u32 = 0x1a1a1a;
+use crate::theme;
+
 /// Stop decoding animation frames past this many bytes of decoded pixels.
 const MAX_ANIM_BYTES: usize = 1 << 30;
 
@@ -568,26 +569,27 @@ fn frames(it: image::Frames<'_>, mut info: Info, icc: Option<Vec<u8>>) -> Res<Pi
 /// management needs no full-size temporary buffer.
 fn to_px(raw: &[u8], ch: usize, xf: Option<&Xform>) -> Vec<u32> {
     const CHUNK: usize = 16 * 1024;
+    let bg = theme::background();
     let mut out = vec![0u32; raw.len() / ch];
     out.par_chunks_mut(CHUNK).zip(raw.par_chunks(CHUNK * ch)).for_each(|(o, src)| match xf {
         Some(xf) => {
             let mut tmp = vec![0u8; o.len() * xf.dst_channels];
             match xf.t.transform(src, &mut tmp) {
-                Ok(()) => pack(&tmp, xf.dst_channels, o),
-                Err(_) => pack(src, ch, o),
+                Ok(()) => pack(&tmp, xf.dst_channels, o, bg),
+                Err(_) => pack(src, ch, o, bg),
             }
         }
-        None => pack(src, ch, o),
+        None => pack(src, ch, o, bg),
     });
     out
 }
 
-fn pack(src: &[u8], ch: usize, out: &mut [u32]) {
+fn pack(src: &[u8], ch: usize, out: &mut [u32], bg: u32) {
     match ch {
         1 => out.iter_mut().zip(src).for_each(|(o, &l)| *o = rgb(l, l, l)),
-        2 => out.iter_mut().zip(src.as_chunks::<2>().0).for_each(|(o, p)| *o = over(p[0], p[0], p[0], p[1])),
+        2 => out.iter_mut().zip(src.as_chunks::<2>().0).for_each(|(o, p)| *o = over(p[0], p[0], p[0], p[1], bg)),
         3 => out.iter_mut().zip(src.as_chunks::<3>().0).for_each(|(o, p)| *o = rgb(p[0], p[1], p[2])),
-        _ => out.iter_mut().zip(src.as_chunks::<4>().0).for_each(|(o, p)| *o = over(p[0], p[1], p[2], p[3])),
+        _ => out.iter_mut().zip(src.as_chunks::<4>().0).for_each(|(o, p)| *o = over(p[0], p[1], p[2], p[3], bg)),
     }
 }
 
@@ -596,15 +598,15 @@ fn rgb(r: u8, g: u8, b: u8) -> u32 {
     (r as u32) << 16 | (g as u32) << 8 | b as u32
 }
 
-/// Straight-alpha colour composited over the background.
+/// Straight-alpha colour composited over the background `bg`.
 #[inline]
-fn over(r: u8, g: u8, b: u8, a: u8) -> u32 {
+fn over(r: u8, g: u8, b: u8, a: u8, bg: u32) -> u32 {
     if a == 255 {
         return rgb(r, g, b);
     }
     let (a, inv) = (a as u32, 255 - a as u32);
     let c = |v: u8, bg: u32| (v as u32 * a + bg * inv + 127) / 255;
-    (c(r, BG >> 16 & 0xff) << 16) | (c(g, BG >> 8 & 0xff) << 8) | c(b, BG & 0xff)
+    (c(r, bg >> 16 & 0xff) << 16) | (c(g, bg >> 8 & 0xff) << 8) | c(b, bg & 0xff)
 }
 
 // ---- SVG --------------------------------------------------------------------
@@ -637,13 +639,14 @@ fn load_svg(path: &Path) -> Res<Picture> {
     resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
 
     // tiny-skia output is premultiplied.
+    let bg = theme::background();
     let pixels = pixmap
         .data()
         .par_chunks_exact(4)
         .map(|p| {
             let inv = 255 - p[3] as u32;
             let c = |v: u8, bg: u32| v as u32 + (bg * inv + 127) / 255;
-            (c(p[0], BG >> 16 & 0xff) << 16) | (c(p[1], BG >> 8 & 0xff) << 8) | c(p[2], BG & 0xff)
+            (c(p[0], bg >> 16 & 0xff) << 16) | (c(p[1], bg >> 8 & 0xff) << 8) | c(p[2], bg & 0xff)
         })
         .collect();
     let size = tree.size();

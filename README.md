@@ -79,3 +79,22 @@ The window opens at the image's size, capped to the monitor, and follows each
 image as you browse (not during slideshows, or when maximized/fullscreen).
 Tiling compositors override window sizes; add a float rule for app id
 `imgview` if you want this there.
+
+## Theme
+
+Colours come from `~/.config/imgview/theme.toml` (`$XDG_CONFIG_HOME` is
+honoured). Every key is optional; these are the defaults:
+
+```toml
+background     = "#1a1a1a"   # behind the image, and under transparent pixels
+bar_background = "#111111"   # info bar
+bar_border     = "#2a2a2a"   # line above the info bar
+text           = "#e6e6e6"   # image count and metadata
+text_dim       = "#8a8a8a"   # controls hint
+```
+
+Colours are `#rrggbb`, in double or single quotes; `#rrggbbaa` is accepted
+and the alpha ignored. `[section]` headers and comments are ignored.
+
+Running viewers re-read it on `SIGUSR1`, so a theme generator can write the
+file and then recolour open windows with `pkill -USR1 -x imgview`.

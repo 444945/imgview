@@ -10,7 +10,7 @@ use fast_image_resize::{
 };
 use rayon::prelude::*;
 
-use crate::decode::BG;
+use crate::theme;
 
 const MAX_ZOOM: f64 = 64.0;
 
@@ -94,7 +94,7 @@ impl Renderer {
         d: Dims,
         fast: bool,
     ) -> bool {
-        buf[..d.wh as usize * bw].fill(BG);
+        buf[..d.wh as usize * bw].fill(theme::background());
         let (iw, ih) = (pw as usize, ph as usize);
         // Stored pixels per full-resolution pixel.
         let (kx, ky) = (pw as f64 / d.iw, ph as f64 / d.ih);

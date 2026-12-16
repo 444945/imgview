@@ -4,16 +4,13 @@ use std::collections::HashMap;
 
 use fontdue::{Font, FontSettings, Metrics};
 
+use crate::theme;
+
 /// Footer height in logical pixels: one line of text.
 const FOOTER_LOGICAL: f64 = 24.0;
 const FONT_LOGICAL: f32 = 12.5;
 const PAD_LOGICAL: f32 = 10.0;
 const GAP_LOGICAL: f32 = 18.0;
-
-pub const BAR_BG: u32 = 0x111111;
-const BAR_BORDER: u32 = 0x2a2a2a;
-const TEXT: u32 = 0xe6e6e6;
-const TEXT_DIM: u32 = 0x8a8a8a;
 
 /// Controls hint, longest first; the longest that fits is shown.
 const CONTROLS: &[&str] = &[
@@ -185,10 +182,11 @@ impl Text {
         count: &str,
         meta: &str,
     ) {
+        let colors = theme::current();
         let top = bh.saturating_sub(fh);
-        buf[top * bw..bh * bw].fill(BAR_BG);
+        buf[top * bw..bh * bw].fill(colors.bar_background);
         if top < bh {
-            buf[top * bw..(top + 1) * bw].fill(BAR_BORDER);
+            buf[top * bw..(top + 1) * bw].fill(colors.bar_border);
         }
         let s = scale as f32;
         let px = (FONT_LOGICAL * s).round();
@@ -216,9 +214,9 @@ impl Text {
                 (w <= room * 0.45).then_some((short, w))
             });
 
-        self.draw(buf, bw, bh, pad, y, count, px, TEXT_DIM, right_edge);
+        self.draw(buf, bw, bh, pad, y, count, px, colors.text_dim, right_edge);
         let meta_limit = hint.map_or(right_edge, |(_, w)| right_edge - w - gap * 2.0);
-        self.draw(buf, bw, bh, meta_x, y, meta, px, TEXT, meta_limit);
+        self.draw(buf, bw, bh, meta_x, y, meta, px, colors.text, meta_limit);
         if let Some((hint, w)) = hint {
             self.draw(
                 buf,
@@ -228,7 +226,7 @@ impl Text {
                 y,
                 hint,
                 px,
-                TEXT_DIM,
+                colors.text_dim,
                 right_edge + 1.0,
             );
         }

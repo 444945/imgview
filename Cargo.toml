@@ -20,6 +20,10 @@ softbuffer = "0.4"
 turbojpeg = { version = "1.6", default-features = false, features = ["pkg-config"], optional = true }
 winit = "0.30"
 
+[target.'cfg(unix)'.dependencies]
+# SIGUSR1 reloads the theme (already in the tree via winit).
+libc = "0.2"
+
 [features]
 default = ["svg", "turbojpeg"]
 # SVG/SVGZ via resvg (~3 MB of binary).
