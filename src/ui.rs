@@ -17,8 +17,8 @@ const TEXT_DIM: u32 = 0x8a8a8a;
 
 /// Controls hint, longest first; the longest that fits is shown.
 const CONTROLS: &[&str] = &[
-    "←/→ navigate   scroll zoom   drag pan   0 fit   1 1:1   r rotate   m mirror   s slideshow   f fullscreen   i hide   q quit",
-    "←/→ navigate   scroll zoom   0 fit   1 1:1   r rotate   s slideshow   f fullscreen   q quit",
+    "←/→ navigate   0 fit   1 1:1   r rotate   m mirror   s slideshow   f fullscreen   i hide   q quit",
+    "←/→ navigate   0 fit   1 1:1   r rotate   s slideshow   f fullscreen   q quit",
     "←/→   scroll   0 fit   r rotate   s slideshow   q quit",
 ];
 
@@ -41,23 +41,47 @@ fn from_fontconfig() -> Option<Font> {
     let (file, index) = out.split_once('\n')?;
     let data = std::fs::read(file).ok()?;
     let index = index.trim().parse().unwrap_or(0);
-    Font::from_bytes(data, FontSettings { collection_index: index, ..Default::default() }).ok()
+    Font::from_bytes(
+        data,
+        FontSettings {
+            collection_index: index,
+            ..Default::default()
+        },
+    )
+    .ok()
 }
 
 fn from_fontdb() -> Option<Font> {
     use fontdb::{Database, Style};
     let mut db = Database::new();
     db.load_system_fonts();
-    let preferred = ["Adwaita Sans", "Cantarell", "Noto Sans", "DejaVu Sans", "Liberation Sans"];
+    let preferred = [
+        "Adwaita Sans",
+        "Cantarell",
+        "Noto Sans",
+        "DejaVu Sans",
+        "Liberation Sans",
+    ];
     let upright = |f: &&fontdb::FaceInfo| {
         f.style == Style::Normal && f.weight.0 == 400 && !f.post_script_name.contains("Italic")
     };
     let face = preferred
         .iter()
-        .find_map(|name| db.faces().filter(upright).find(|f| f.families.iter().any(|(n, _)| n == name)))
+        .find_map(|name| {
+            db.faces()
+                .filter(upright)
+                .find(|f| f.families.iter().any(|(n, _)| n == name))
+        })
         .or_else(|| db.faces().find(upright))?;
     db.with_face_data(face.id, |data, index| {
-        Font::from_bytes(data, FontSettings { collection_index: index, ..Default::default() }).ok()
+        Font::from_bytes(
+            data,
+            FontSettings {
+                collection_index: index,
+                ..Default::default()
+            },
+        )
+        .ok()
     })?
 }
 
@@ -68,12 +92,17 @@ pub struct Text {
 
 impl Text {
     pub fn new(font: Font) -> Self {
-        Self { font, cache: HashMap::new() }
+        Self {
+            font,
+            cache: HashMap::new(),
+        }
     }
 
     fn glyph(&mut self, ch: char, px: f32) -> &(Metrics, Vec<u8>) {
         let font = &self.font;
-        self.cache.entry((ch, px.to_bits())).or_insert_with(|| font.rasterize(ch, px))
+        self.cache
+            .entry((ch, px.to_bits()))
+            .or_insert_with(|| font.rasterize(ch, px))
     }
 
     fn width(&mut self, s: &str, px: f32) -> f32 {
@@ -108,7 +137,17 @@ impl Text {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn blit(&mut self, ch: char, x: f32, y: f32, px: f32, color: u32, buf: &mut [u32], bw: usize, bh: usize) {
+    fn blit(
+        &mut self,
+        ch: char,
+        x: f32,
+        y: f32,
+        px: f32,
+        color: u32,
+        buf: &mut [u32],
+        bw: usize,
+        bh: usize,
+    ) {
         let (m, bitmap) = self.glyph(ch, px);
         let gx = x.round() as i64 + m.xmin as i64;
         let gy = y.round() as i64 - m.height as i64 - m.ymin as i64;
@@ -124,7 +163,9 @@ impl Text {
                     continue;
                 }
                 let d = &mut buf[dy as usize * bw + dx as usize];
-                let mix = |sh: u32| ((color >> sh & 0xff) * a + (*d >> sh & 0xff) * (255 - a) + 127) / 255;
+                let mix = |sh: u32| {
+                    ((color >> sh & 0xff) * a + (*d >> sh & 0xff) * (255 - a) + 127) / 255
+                };
                 *d = mix(16) << 16 | mix(8) << 8 | mix(0);
             }
         }
@@ -134,7 +175,16 @@ impl Text {
     /// `count` at the far left, then `meta` (truncated as needed), and the
     /// controls hint right-aligned when there's room for it.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw_footer(&mut self, buf: &mut [u32], bw: usize, bh: usize, fh: usize, scale: f64, count: &str, meta: &str) {
+    pub fn draw_footer(
+        &mut self,
+        buf: &mut [u32],
+        bw: usize,
+        bh: usize,
+        fh: usize,
+        scale: f64,
+        count: &str,
+        meta: &str,
+    ) {
         let top = bh.saturating_sub(fh);
         buf[top * bw..bh * bw].fill(BAR_BG);
         if top < bh {
@@ -143,8 +193,10 @@ impl Text {
         let s = scale as f32;
         let px = (FONT_LOGICAL * s).round();
         let (pad, gap) = (PAD_LOGICAL * s, GAP_LOGICAL * s);
-        let (ascent, descent) =
-            self.font.horizontal_line_metrics(px).map_or((px * 0.8, -px * 0.2), |m| (m.ascent, m.descent));
+        let (ascent, descent) = self
+            .font
+            .horizontal_line_metrics(px)
+            .map_or((px * 0.8, -px * 0.2), |m| (m.ascent, m.descent));
         // Centre the text's ascent..descent span in the bar (below the border).
         let y = (top as f32 + 1.0 + (fh as f32 - 1.0 + ascent + descent) / 2.0).round();
         let right_edge = bw as f32 - pad;
@@ -168,7 +220,17 @@ impl Text {
         let meta_limit = hint.map_or(right_edge, |(_, w)| right_edge - w - gap * 2.0);
         self.draw(buf, bw, bh, meta_x, y, meta, px, TEXT, meta_limit);
         if let Some((hint, w)) = hint {
-            self.draw(buf, bw, bh, right_edge - w, y, hint, px, TEXT_DIM, right_edge + 1.0);
+            self.draw(
+                buf,
+                bw,
+                bh,
+                right_edge - w,
+                y,
+                hint,
+                px,
+                TEXT_DIM,
+                right_edge + 1.0,
+            );
         }
     }
 }
