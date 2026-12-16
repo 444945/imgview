@@ -39,12 +39,22 @@ StartupNotify=true
         comment = env::var("CARGO_PKG_DESCRIPTION").unwrap_or_default(),
         mime = mime.join(";"),
     );
-    // OUT_DIR is target/<profile>/build/imgview-<hash>/out.
+    // OUT_DIR is target/<profile>/build/imgview-<hash>/out, or since Cargo
+    // 1.100 target/<profile>/build/imgview/<hash>/out: the profile directory
+    // is the parent of the nearest `build`.
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    if let Some(profile_dir) = out.ancestors().nth(3) {
-        let path = profile_dir.join("imgview.desktop");
-        let _ = fs::write(&path, desktop);
-        // Builds with other features share this file; rerun if one rewrote it.
-        println!("cargo:rerun-if-changed={}", path.display());
+    let profile_dir = out
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "build"))
+        .and_then(|b| b.parent());
+    let Some(profile_dir) = profile_dir else {
+        println!("cargo:warning=imgview.desktop not written: unexpected OUT_DIR {}", out.display());
+        return;
+    };
+    let path = profile_dir.join("imgview.desktop");
+    if let Err(e) = fs::write(&path, desktop) {
+        println!("cargo:warning=imgview.desktop not written to {}: {e}", path.display());
     }
+    // Builds with other features share this file; rerun if one rewrote it.
+    println!("cargo:rerun-if-changed={}", path.display());
 }
