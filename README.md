@@ -26,22 +26,13 @@ image types that build can open.
 
 ## Releases
 
-Prebuilt x86_64 Linux binaries are attached to each GitHub release. They are
-built on Arch Linux and link against the system `dav1d` and `libjpeg-turbo`
-(3.0 or newer), so they suit Arch and other rolling distributions; elsewhere,
-build from source.
+Prebuilt x86_64 binaries are on the [releases page](https://github.com/444945/imgview/releases).
+They're built on Arch and need the system `dav1d` and `libjpeg-turbo` 3.0+;
+on other distros, build from source.
 
-CI (`.github/workflows/ci.yml`) runs clippy, build and tests for default and
-no-default features on every push to `master` and every pull request. To
-publish a release, bump `version` in `Cargo.toml`, commit, then push a
-matching tag:
-
-    git tag v0.1.0 && git push origin v0.1.0
-
-`.github/workflows/release.yml` checks the tag matches the version, builds,
-and attaches `imgview-<tag>-x86_64-linux.tar.gz` (binary, `.desktop` file,
-README) plus a SHA-256 checksum. Tags with a `-` (e.g. `v0.2.0-rc1`) are
-marked as pre-releases.
+Bumping `version` in `Cargo.toml` and pushing to `master` publishes
+`v<version>` automatically (a `-` in it marks a pre-release). CI runs clippy,
+build and tests on every push to `master` and every pull request.
 
 ## Install (optional)
 

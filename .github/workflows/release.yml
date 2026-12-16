@@ -1,42 +1,62 @@
 name: Release
 
-# Push a tag matching the Cargo.toml version to publish a release:
-#   git tag v0.1.0 && git push origin v0.1.0
+# Publishes v<version> from Cargo.toml whenever master has a version that
+# hasn't been released yet: bump `version`, push, done.
 on:
   push:
-    tags: ["v*"]
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      exists: ${{ steps.version.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: version
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$tag is already released"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: check
+    if: needs.check.outputs.exists == 'false'
     runs-on: ubuntu-latest
     # Arch: the turbojpeg crate needs libjpeg-turbo >= 3.0, which Ubuntu/Debian don't ship.
     container: archlinux:base-devel
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
     steps:
       - name: Install toolchain and libraries
         run: pacman -Syu --noconfirm --needed git rust dav1d libjpeg-turbo pkgconf
 
       - uses: actions/checkout@v4
 
-      - name: Check tag matches Cargo.toml version
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
-            exit 1
-          fi
-
       - name: Build
         run: cargo build --release --locked
 
       - name: Package
         run: |
-          name="imgview-${GITHUB_REF_NAME}-x86_64-linux"
+          name="imgview-${TAG}-x86_64-linux"
           mkdir -p "dist/$name"
           cp target/release/imgview target/release/imgview.desktop README.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
@@ -44,8 +64,10 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           files: |
             dist/*.tar.gz
             dist/*.sha256
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.TAG, '-') }}
